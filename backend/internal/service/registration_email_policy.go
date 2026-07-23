@@ -29,9 +29,7 @@ func IsRegistrationEmailSuffixAllowed(email string, whitelist []string) bool {
 	}
 	_, domain, ok := splitEmailForPolicy(email)
 	if !ok {
-		// 黑名单开启时解析异常必须 fail-close，避免 display-name、quoted-local
-		// 等合法 mail.Address 表示法绕过域名匹配。
-		return true
+		return false
 	}
 	suffix := "@" + domain
 	for _, allowed := range whitelist {
@@ -54,7 +52,9 @@ func IsRegistrationEmailSuffixBlocked(email string, blacklist []string) bool {
 	}
 	_, domain, ok := splitEmailForPolicy(email)
 	if !ok {
-		return false
+		// 黑名单开启时解析异常必须 fail-close，避免 display-name、quoted-local
+		// 等合法 mail.Address 表示法绕过域名匹配。
+		return true
 	}
 	suffix := "@" + domain
 	for _, blocked := range blacklist {
