@@ -57,15 +57,11 @@ jobs:
 
       - name: 后端单元测试
         working-directory: backend
-        env:
-          GOMAXPROCS: "2"
-        run: go test -p=2 -tags=unit ./...
+        run: make test-unit
 
       - name: 后端集成测试
         working-directory: backend
-        env:
-          GOMAXPROCS: "2"
-        run: go test -p=2 -tags=integration ./...
+        run: make test-integration
 
       - name: 后端静态检查
         uses: golangci/golangci-lint-action@db9de0fc1a667e1a49d2291a1a042dff081d78f6 # v9
