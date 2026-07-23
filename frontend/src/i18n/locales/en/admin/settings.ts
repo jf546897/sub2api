@@ -140,6 +140,8 @@ export default {
         description: 'Bot protection for login and registration',
         enableTurnstile: 'Enable Turnstile',
         enableTurnstileHint: 'Require Cloudflare Turnstile verification',
+        enableRegistrationTurnstile: 'Enable Turnstile for registration only',
+        enableRegistrationTurnstileHint: 'Require Turnstile only for email registration and registration verification codes',
         siteKey: 'Site Key',
         secretKey: 'Secret Key',
         siteKeyHint: 'Get this from your Cloudflare Dashboard',

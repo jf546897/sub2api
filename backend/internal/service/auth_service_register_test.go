@@ -415,6 +415,21 @@ func TestAuthService_Register_EmailSuffixAllowed(t *testing.T) {
 	require.Equal(t, int64(8), user.ID)
 }
 
+func TestAuthService_Register_EmailSuffixBlacklistTakesPrecedenceOverWhitelist(t *testing.T) {
+	repo := &userRepoStub{}
+	service := newAuthService(repo, map[string]string{
+		SettingKeyRegistrationEnabled:              "true",
+		SettingKeyRegistrationEmailSuffixWhitelist: `["*.example.com"]`,
+		SettingKeyRegistrationEmailSuffixBlacklist: `["@blocked.example.com"]`,
+	}, nil, nil)
+
+	_, _, err := service.Register(context.Background(), "user@blocked.example.com", "password")
+	require.ErrorIs(t, err, ErrEmailSuffixBlocked)
+	appErr := infraerrors.FromError(err)
+	require.Equal(t, "EMAIL_SUFFIX_BLOCKED", appErr.Reason)
+	require.Empty(t, appErr.Metadata)
+}
+
 func TestAuthService_SendVerifyCode_EmailSuffixNotAllowed(t *testing.T) {
 	repo := &userRepoStub{}
 	service := newAuthService(repo, map[string]string{
@@ -713,6 +728,117 @@ func TestAuthService_LoginOrRegisterOAuthWithTokenPair_UsesLinuxDoAuthSourceDefa
 	require.Len(t, assigner.calls, 1)
 	require.Equal(t, int64(22), assigner.calls[0].GroupID)
 	require.Equal(t, 14, assigner.calls[0].ValidityDays)
+}
+
+func TestAuthService_LoginOrRegisterOAuth_RejectsBlockedNewUser(t *testing.T) {
+	repo := &userRepoStub{}
+	service := newAuthService(repo, map[string]string{
+		SettingKeyRegistrationEnabled:              "true",
+		SettingKeyRegistrationEmailSuffixBlacklist: `["@blocked.example"]`,
+	}, nil, nil)
+
+	token, user, err := service.LoginOrRegisterOAuth(context.Background(), "new@blocked.example", "blocked")
+	require.ErrorIs(t, err, ErrEmailSuffixBlocked)
+	require.Empty(t, token)
+	require.Nil(t, user)
+	require.Empty(t, repo.created)
+}
+
+func TestAuthService_LoginOrRegisterOAuth_AllowsReservedSyntheticEmail(t *testing.T) {
+	repo := &userRepoStub{nextID: 90}
+	service := newAuthService(repo, map[string]string{
+		SettingKeyRegistrationEnabled:              "true",
+		SettingKeyRegistrationEmailSuffixWhitelist: `["@allowed.example"]`,
+	}, nil, nil)
+
+	token, user, err := service.LoginOrRegisterOAuth(context.Background(), "linuxdo-legacy@linuxdo-connect.invalid", "linuxdo")
+	require.NoError(t, err)
+	require.NotEmpty(t, token)
+	require.NotNil(t, user)
+	require.Len(t, repo.created, 1)
+}
+
+func TestAuthService_LoginOrRegisterOAuthWithTokenPair_RejectsBlockedNewUser(t *testing.T) {
+	repo := &userRepoStub{}
+	service := newAuthService(repo, map[string]string{
+		SettingKeyRegistrationEnabled:              "true",
+		SettingKeyRegistrationEmailSuffixBlacklist: `["@blocked.example"]`,
+	}, nil, nil)
+	service.refreshTokenCache = &refreshTokenCacheStub{}
+
+	tokenPair, user, err := service.LoginOrRegisterOAuthWithTokenPair(context.Background(), "new@blocked.example", "blocked", "", "", "oidc")
+	require.ErrorIs(t, err, ErrEmailSuffixBlocked)
+	require.Nil(t, tokenPair)
+	require.Nil(t, user)
+	require.Empty(t, repo.created)
+}
+
+func TestAuthService_LoginOrRegisterOAuthWithTokenPair_RejectsNonWhitelistedNewUser(t *testing.T) {
+	repo := &userRepoStub{}
+	service := newAuthService(repo, map[string]string{
+		SettingKeyRegistrationEnabled:              "true",
+		SettingKeyRegistrationEmailSuffixWhitelist: `["@allowed.example"]`,
+	}, nil, nil)
+	service.refreshTokenCache = &refreshTokenCacheStub{}
+
+	tokenPair, user, err := service.LoginOrRegisterOAuthWithTokenPair(context.Background(), "staff@blocked.example", "blocked", "", "", "dingtalk")
+	require.ErrorIs(t, err, ErrEmailSuffixNotAllowed)
+	require.Nil(t, tokenPair)
+	require.Nil(t, user)
+	require.Empty(t, repo.created)
+}
+
+func TestAuthService_LoginOrRegisterOAuthWithTokenPair_AllowsReservedSyntheticEmails(t *testing.T) {
+	tests := []struct {
+		name   string
+		email  string
+		source string
+	}{
+		{name: "linuxdo", email: "linuxdo-1@linuxdo-connect.invalid", source: "linuxdo"},
+		{name: "oidc", email: "oidc-1@oidc-connect.invalid", source: "oidc"},
+		{name: "wechat", email: "wechat-1@wechat-connect.invalid", source: "wechat"},
+		{name: "dingtalk", email: "dingtalk-1@dingtalk-connect.invalid", source: "dingtalk"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &userRepoStub{nextID: 90}
+			service := newAuthService(repo, map[string]string{
+				SettingKeyRegistrationEnabled:              "true",
+				SettingKeyRegistrationEmailSuffixWhitelist: `["@allowed.example"]`,
+			}, nil, nil)
+			service.refreshTokenCache = &refreshTokenCacheStub{}
+
+			tokenPair, user, err := service.LoginOrRegisterOAuthWithTokenPair(context.Background(), tt.email, tt.name, "", "", tt.source)
+			require.NoError(t, err)
+			require.NotNil(t, tokenPair)
+			require.NotNil(t, user)
+			require.Len(t, repo.created, 1)
+		})
+	}
+}
+
+func TestAuthService_LoginOrRegisterOAuthWithTokenPair_AllowsExistingBlockedUser(t *testing.T) {
+	existing := &User{
+		ID:           89,
+		Email:        "existing@blocked.example",
+		Username:     "existing-oidc",
+		Role:         RoleUser,
+		Status:       StatusActive,
+		TokenVersion: 1,
+	}
+	repo := &userRepoStub{user: existing}
+	service := newAuthService(repo, map[string]string{
+		SettingKeyRegistrationEnabled:              "true",
+		SettingKeyRegistrationEmailSuffixBlacklist: `["@blocked.example"]`,
+	}, nil, nil)
+	service.refreshTokenCache = &refreshTokenCacheStub{}
+
+	tokenPair, user, err := service.LoginOrRegisterOAuthWithTokenPair(context.Background(), existing.Email, "existing-oidc", "", "", "oidc")
+	require.NoError(t, err)
+	require.NotNil(t, tokenPair)
+	require.Equal(t, existing.ID, user.ID)
+	require.Empty(t, repo.created)
 }
 
 func TestAuthService_LoginOrRegisterOAuthWithTokenPair_ExistingUserDoesNotGrantAgain(t *testing.T) {

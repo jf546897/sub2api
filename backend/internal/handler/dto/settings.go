@@ -30,6 +30,7 @@ type SystemSettings struct {
 	RegistrationEnabled              bool                     `json:"registration_enabled"`
 	EmailVerifyEnabled               bool                     `json:"email_verify_enabled"`
 	RegistrationEmailSuffixWhitelist []string                 `json:"registration_email_suffix_whitelist"`
+	RegistrationEmailSuffixBlacklist []string                 `json:"registration_email_suffix_blacklist"`
 	PromoCodeEnabled                 bool                     `json:"promo_code_enabled"`
 	PasswordResetEnabled             bool                     `json:"password_reset_enabled"`
 	FrontendURL                      string                   `json:"frontend_url"`
@@ -53,6 +54,7 @@ type SystemSettings struct {
 	SMTPUseTLS             bool   `json:"smtp_use_tls"`
 
 	TurnstileEnabled             bool     `json:"turnstile_enabled"`
+	RegistrationTurnstileEnabled bool     `json:"registration_turnstile_enabled"`
 	TurnstileSiteKey             string   `json:"turnstile_site_key"`
 	TurnstileSecretKeyConfigured bool     `json:"turnstile_secret_key_configured"`
 	APIKeyACLTrustForwardedIP    bool     `json:"api_key_acl_trust_forwarded_ip"`
@@ -326,6 +328,7 @@ type PublicSettings struct {
 	LoginAgreementRevision           string                   `json:"login_agreement_revision"`
 	LoginAgreementDocuments          []LoginAgreementDocument `json:"login_agreement_documents"`
 	TurnstileEnabled                 bool                     `json:"turnstile_enabled"`
+	RegistrationTurnstileEnabled     bool                     `json:"registration_turnstile_enabled"`
 	TurnstileSiteKey                 string                   `json:"turnstile_site_key"`
 	SiteName                         string                   `json:"site_name"`
 	SiteLogo                         string                   `json:"site_logo"`

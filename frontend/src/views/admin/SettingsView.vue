@@ -1743,9 +1743,32 @@
                 <Toggle v-model="form.turnstile_enabled" />
               </div>
 
+              <div class="flex items-center justify-between">
+                <div>
+                  <label class="font-medium text-gray-900 dark:text-white">{{
+                    t("admin.settings.turnstile.enableRegistrationTurnstile")
+                  }}</label>
+                  <p class="text-sm text-gray-500 dark:text-gray-400">
+                    {{
+                      t(
+                        "admin.settings.turnstile.enableRegistrationTurnstileHint",
+                      )
+                    }}
+                  </p>
+                </div>
+                <Toggle
+                  v-model="form.registration_turnstile_enabled"
+                  data-testid="registration-turnstile-enabled"
+                />
+              </div>
+
               <!-- Turnstile Keys - Only show when enabled -->
               <div
-                v-if="form.turnstile_enabled"
+                v-if="
+                  form.turnstile_enabled ||
+                  form.registration_turnstile_enabled
+                "
+                data-testid="turnstile-key-settings"
                 class="border-t border-gray-100 pt-4 dark:border-dark-700"
               >
                 <div class="grid grid-cols-1 gap-6">
@@ -8471,6 +8494,7 @@ const form = reactive<SettingsForm>({
   registration_enabled: true,
   email_verify_enabled: false,
   registration_email_suffix_whitelist: [],
+  registration_email_suffix_blacklist: [],
   promo_code_enabled: true,
   invitation_code_enabled: false,
   password_reset_enabled: false,
@@ -8555,6 +8579,7 @@ const form = reactive<SettingsForm>({
   smtp_use_tls: true,
   // Cloudflare Turnstile
   turnstile_enabled: false,
+  registration_turnstile_enabled: false,
   turnstile_site_key: "",
   turnstile_secret_key: "",
   turnstile_secret_key_configured: false,
@@ -9985,6 +10010,8 @@ async function saveSettings() {
         registrationEmailSuffixWhitelistTags.value.map((suffix) =>
           suffix.startsWith("*.") ? suffix : `@${suffix}`,
         ),
+      registration_email_suffix_blacklist:
+        form.registration_email_suffix_blacklist,
       promo_code_enabled: form.promo_code_enabled,
       invitation_code_enabled: form.invitation_code_enabled,
       password_reset_enabled: form.password_reset_enabled,
@@ -10035,6 +10062,7 @@ async function saveSettings() {
       smtp_from_name: form.smtp_from_name,
       smtp_use_tls: form.smtp_use_tls,
       turnstile_enabled: form.turnstile_enabled,
+      registration_turnstile_enabled: form.registration_turnstile_enabled,
       turnstile_site_key: form.turnstile_site_key,
       turnstile_secret_key: form.turnstile_secret_key || undefined,
       api_key_acl_trust_forwarded_ip: form.api_key_acl_trust_forwarded_ip,

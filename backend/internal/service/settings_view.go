@@ -15,6 +15,7 @@ type SystemSettings struct {
 	RegistrationEnabled              bool
 	EmailVerifyEnabled               bool
 	RegistrationEmailSuffixWhitelist []string
+	RegistrationEmailSuffixBlacklist []string
 	PromoCodeEnabled                 bool
 	PasswordResetEnabled             bool
 	FrontendURL                      string
@@ -38,6 +39,7 @@ type SystemSettings struct {
 	SMTPUseTLS             bool
 
 	TurnstileEnabled             bool
+	RegistrationTurnstileEnabled bool
 	TurnstileSiteKey             string
 	TurnstileSecretKey           string
 	TurnstileSecretKeyConfigured bool
@@ -290,6 +292,7 @@ type PublicSettings struct {
 	LoginAgreementRevision           string
 	LoginAgreementDocuments          []LoginAgreementDocument
 	TurnstileEnabled                 bool
+	RegistrationTurnstileEnabled     bool
 	TurnstileSiteKey                 string
 	SiteName                         string
 	SiteLogo                         string

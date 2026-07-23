@@ -45,10 +45,23 @@ func NewTurnstileService(settingService *SettingService, verifier TurnstileVerif
 
 // VerifyToken 验证 Turnstile token
 func (s *TurnstileService) VerifyToken(ctx context.Context, token string, remoteIP string) error {
+	if s.settingService == nil {
+		logger.LegacyPrintf("service.turnstile", "%s", "[Turnstile] Settings service not configured")
+		return nil
+	}
 	// 检查是否启用 Turnstile
 	if !s.settingService.IsTurnstileEnabled(ctx) {
 		logger.LegacyPrintf("service.turnstile", "%s", "[Turnstile] Disabled, skipping verification")
 		return nil
+	}
+	return s.VerifyTokenRequired(ctx, token, remoteIP)
+}
+
+// VerifyTokenRequired 验证已被调用方判定为必需的 Turnstile token。
+func (s *TurnstileService) VerifyTokenRequired(ctx context.Context, token string, remoteIP string) error {
+	if s.settingService == nil || s.verifier == nil {
+		logger.LegacyPrintf("service.turnstile", "%s", "[Turnstile] Service not configured")
+		return ErrTurnstileNotConfigured
 	}
 
 	// 获取 Secret Key

@@ -98,3 +98,49 @@ func TestAuthService_VerifyTurnstileForRegister_NoSkipWhenEmailVerifyDisabled(t 
 	require.Equal(t, 1, verifier.called)
 	require.Equal(t, "turnstile-token", verifier.lastToken)
 }
+
+func TestAuthService_VerifyRegistrationTurnstile_RegistrationOnly(t *testing.T) {
+	verifier := &turnstileVerifierSpy{}
+	service := newAuthServiceForRegisterTurnstileTest(map[string]string{
+		SettingKeyTurnstileEnabled:             "false",
+		SettingKeyRegistrationTurnstileEnabled: "true",
+		SettingKeyTurnstileSecretKey:           "secret",
+	}, verifier)
+	service.cfg.Turnstile.Required = false
+
+	err := service.VerifyRegistrationTurnstile(context.Background(), "registration-token", "127.0.0.1")
+	require.NoError(t, err)
+	require.Equal(t, 1, verifier.called)
+	require.Equal(t, "registration-token", verifier.lastToken)
+
+	err = service.VerifyTurnstile(context.Background(), "non-registration-token", "127.0.0.1")
+	require.NoError(t, err)
+	require.Equal(t, 1, verifier.called, "仅注册开关不得影响普通 Turnstile 验证链路")
+}
+
+func TestAuthService_VerifyRegistrationTurnstile_RegistrationOnlyRejectsMissingToken(t *testing.T) {
+	verifier := &turnstileVerifierSpy{}
+	service := newAuthServiceForRegisterTurnstileTest(map[string]string{
+		SettingKeyTurnstileEnabled:             "false",
+		SettingKeyRegistrationTurnstileEnabled: "true",
+		SettingKeyTurnstileSecretKey:           "secret",
+	}, verifier)
+	service.cfg.Turnstile.Required = false
+
+	err := service.VerifyRegistrationTurnstile(context.Background(), "", "127.0.0.1")
+	require.ErrorIs(t, err, ErrTurnstileVerificationFailed)
+	require.Equal(t, 0, verifier.called)
+}
+
+func TestAuthService_VerifyRegistrationTurnstile_RequiredModeFailsClosed(t *testing.T) {
+	verifier := &turnstileVerifierSpy{}
+	service := newAuthServiceForRegisterTurnstileTest(map[string]string{
+		SettingKeyTurnstileEnabled:             "false",
+		SettingKeyRegistrationTurnstileEnabled: "false",
+		SettingKeyTurnstileSecretKey:           "secret",
+	}, verifier)
+
+	err := service.VerifyRegistrationTurnstile(context.Background(), "registration-token", "127.0.0.1")
+	require.ErrorIs(t, err, ErrTurnstileNotConfigured)
+	require.Equal(t, 0, verifier.called)
+}

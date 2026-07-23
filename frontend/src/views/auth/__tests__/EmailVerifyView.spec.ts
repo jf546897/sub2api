@@ -116,6 +116,7 @@ describe('EmailVerifyView', () => {
 
     getPublicSettingsMock.mockResolvedValue({
       turnstile_enabled: false,
+      registration_turnstile_enabled: false,
       turnstile_site_key: '',
       site_name: 'Sub2API',
       registration_email_suffix_whitelist: [],
@@ -452,5 +453,91 @@ describe('EmailVerifyView', () => {
     })
     expect(apiClientPostMock).not.toHaveBeenCalled()
     expect(pushMock).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it('requires Turnstile for regular email registration when only the registration switch is enabled', async () => {
+    getPublicSettingsMock.mockResolvedValue({
+      turnstile_enabled: false,
+      registration_turnstile_enabled: true,
+      turnstile_site_key: 'site-key',
+      site_name: 'Sub2API',
+      registration_email_suffix_whitelist: [],
+    })
+    sendVerifyCodeMock.mockResolvedValue({ countdown: 0 })
+    sessionStorage.setItem(
+      'register_data',
+      JSON.stringify({
+        email: 'normal@example.com',
+        password: 'secret-456',
+        turnstile_token: 'initial-token',
+      })
+    )
+
+    const wrapper = mount(EmailVerifyView, {
+      global: {
+        stubs: {
+          AuthLayout: { template: '<div><slot /><slot name="footer" /></div>' },
+          Icon: true,
+          TurnstileWidget: { template: '<div data-testid="turnstile-widget" />' },
+          transition: false,
+        },
+      },
+    })
+
+    await flushPromises()
+    const resendButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('auth.clickToResend'))
+    expect(resendButton).toBeDefined()
+    await resendButton!.trigger('click')
+
+    expect(wrapper.find('[data-testid="turnstile-widget"]').exists()).toBe(true)
+    expect(sendVerifyCodeMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps pending OAuth email verification on the global Turnstile switch only', async () => {
+    authStoreState.pendingAuthSession = {
+      token: 'pending-token',
+      token_field: 'pending_auth_token',
+      provider: 'oidc',
+      redirect: '/profile',
+    }
+    getPublicSettingsMock.mockResolvedValue({
+      turnstile_enabled: false,
+      registration_turnstile_enabled: true,
+      turnstile_site_key: 'site-key',
+      site_name: 'Sub2API',
+      registration_email_suffix_whitelist: [],
+    })
+    sendPendingOAuthVerifyCodeMock.mockResolvedValue({ countdown: 0 })
+    sessionStorage.setItem(
+      'register_data',
+      JSON.stringify({
+        email: 'oauth@example.com',
+        password: 'secret-456',
+      })
+    )
+
+    const wrapper = mount(EmailVerifyView, {
+      global: {
+        stubs: {
+          AuthLayout: { template: '<div><slot /><slot name="footer" /></div>' },
+          Icon: true,
+          TurnstileWidget: { template: '<div data-testid="turnstile-widget" />' },
+          transition: false,
+        },
+      },
+    })
+
+    await flushPromises()
+    const resendButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('auth.resendCode'))
+    expect(resendButton).toBeDefined()
+    await resendButton!.trigger('click')
+    await flushPromises()
+
+    expect(sendPendingOAuthVerifyCodeMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="turnstile-widget"]').exists()).toBe(false)
   })
 })

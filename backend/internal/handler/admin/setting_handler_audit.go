@@ -41,6 +41,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if !equalStringSlice(before.RegistrationEmailSuffixWhitelist, after.RegistrationEmailSuffixWhitelist) {
 		changed = append(changed, "registration_email_suffix_whitelist")
 	}
+	if !equalStringSlice(before.RegistrationEmailSuffixBlacklist, after.RegistrationEmailSuffixBlacklist) {
+		changed = append(changed, "registration_email_suffix_blacklist")
+	}
 	if before.PromoCodeEnabled != after.PromoCodeEnabled {
 		changed = append(changed, "promo_code_enabled")
 	}
@@ -97,6 +100,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.TurnstileEnabled != after.TurnstileEnabled {
 		changed = append(changed, "turnstile_enabled")
+	}
+	if before.RegistrationTurnstileEnabled != after.RegistrationTurnstileEnabled {
+		changed = append(changed, "registration_turnstile_enabled")
 	}
 	if before.TurnstileSiteKey != after.TurnstileSiteKey {
 		changed = append(changed, "turnstile_site_key")

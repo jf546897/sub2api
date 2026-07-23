@@ -360,6 +360,7 @@ export interface SystemSettings {
   registration_enabled: boolean;
   email_verify_enabled: boolean;
   registration_email_suffix_whitelist: string[];
+  registration_email_suffix_blacklist: string[];
   promo_code_enabled: boolean;
   password_reset_enabled: boolean;
   frontend_url: string;
@@ -452,6 +453,7 @@ export interface SystemSettings {
   smtp_use_tls: boolean;
   // Cloudflare Turnstile settings
   turnstile_enabled: boolean;
+  registration_turnstile_enabled: boolean;
   turnstile_site_key: string;
   turnstile_secret_key_configured: boolean;
   api_key_acl_trust_forwarded_ip: boolean;
@@ -669,6 +671,7 @@ export interface UpdateSettingsRequest {
   registration_enabled?: boolean;
   email_verify_enabled?: boolean;
   registration_email_suffix_whitelist?: string[];
+  registration_email_suffix_blacklist?: string[];
   promo_code_enabled?: boolean;
   password_reset_enabled?: boolean;
   frontend_url?: string;
@@ -756,6 +759,7 @@ export interface UpdateSettingsRequest {
   smtp_from_name?: string;
   smtp_use_tls?: boolean;
   turnstile_enabled?: boolean;
+  registration_turnstile_enabled?: boolean;
   turnstile_site_key?: string;
   turnstile_secret_key?: string;
   api_key_acl_trust_forwarded_ip?: boolean;

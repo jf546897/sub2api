@@ -292,7 +292,9 @@ onMounted(async () => {
   // Load public settings
   try {
     const settings = await getPublicSettings()
-    turnstileEnabled.value = settings.turnstile_enabled
+    turnstileEnabled.value = isPendingOAuthFlow()
+      ? settings.turnstile_enabled
+      : settings.turnstile_enabled || settings.registration_turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     siteName.value = settings.site_name || 'Sub2API'
     registrationEmailSuffixWhitelist.value = normalizeRegistrationEmailSuffixWhitelist(

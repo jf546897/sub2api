@@ -41,6 +41,15 @@ func (s *SettingService) GetRegistrationEmailSuffixWhitelist(ctx context.Context
 	return ParseRegistrationEmailSuffixWhitelist(value)
 }
 
+// GetRegistrationEmailSuffixBlacklist returns normalized registration email suffix blacklist.
+func (s *SettingService) GetRegistrationEmailSuffixBlacklist(ctx context.Context) []string {
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyRegistrationEmailSuffixBlacklist)
+	if err != nil {
+		return []string{}
+	}
+	return ParseRegistrationEmailSuffixBlacklist(value)
+}
+
 // IsPromoCodeEnabled 检查是否启用优惠码功能
 func (s *SettingService) IsPromoCodeEnabled(ctx context.Context) bool {
 	value, err := s.settingRepo.GetValue(ctx, SettingKeyPromoCodeEnabled)
@@ -393,6 +402,15 @@ func (s *SettingService) UpdateAuthSourceDefaultSettings(ctx context.Context, se
 // IsTurnstileEnabled 检查是否启用 Turnstile 验证
 func (s *SettingService) IsTurnstileEnabled(ctx context.Context) bool {
 	value, err := s.settingRepo.GetValue(ctx, SettingKeyTurnstileEnabled)
+	if err != nil {
+		return false
+	}
+	return value == "true"
+}
+
+// IsRegistrationTurnstileEnabled 检查是否仅注册链路启用 Turnstile 验证
+func (s *SettingService) IsRegistrationTurnstileEnabled(ctx context.Context) bool {
+	value, err := s.settingRepo.GetValue(ctx, SettingKeyRegistrationTurnstileEnabled)
 	if err != nil {
 		return false
 	}

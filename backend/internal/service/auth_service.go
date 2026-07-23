@@ -38,6 +38,7 @@ var (
 	ErrRefreshTokenReused      = infraerrors.Unauthorized("REFRESH_TOKEN_REUSED", "refresh token has been reused")
 	ErrEmailVerifyRequired     = infraerrors.BadRequest("EMAIL_VERIFY_REQUIRED", "email verification is required")
 	ErrEmailSuffixNotAllowed   = infraerrors.BadRequest("EMAIL_SUFFIX_NOT_ALLOWED", "email suffix is not allowed")
+	ErrEmailSuffixBlocked      = infraerrors.BadRequest("EMAIL_SUFFIX_BLOCKED", "该邮箱后缀不允许注册")
 	ErrRegDisabled             = infraerrors.Forbidden("REGISTRATION_DISABLED", "registration is currently disabled")
 	ErrServiceUnavailable      = infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "service temporarily unavailable")
 	ErrInvitationCodeRequired  = infraerrors.BadRequest("INVITATION_CODE_REQUIRED", "invitation code is required")
@@ -381,7 +382,36 @@ func (s *AuthService) VerifyTurnstileForRegister(ctx context.Context, token, rem
 		logger.LegacyPrintf("service.auth", "%s", "[Auth] Email verify flow detected, skip duplicate Turnstile check on register")
 		return nil
 	}
-	return s.VerifyTurnstile(ctx, token, remoteIP)
+	return s.VerifyRegistrationTurnstile(ctx, token, remoteIP)
+}
+
+// VerifyRegistrationTurnstile 只在注册链路需要时验证 Turnstile。
+func (s *AuthService) VerifyRegistrationTurnstile(ctx context.Context, token string, remoteIP string) error {
+	required := s.cfg != nil && s.cfg.Server.Mode == "release" && s.cfg.Turnstile.Required
+	if required {
+		return s.VerifyTurnstile(ctx, token, remoteIP)
+	}
+
+	if s.settingService == nil {
+		return s.VerifyTurnstile(ctx, token, remoteIP)
+	}
+
+	registrationEnabled := s.settingService.IsRegistrationTurnstileEnabled(ctx)
+	globalEnabled := s.settingService.IsTurnstileEnabled(ctx)
+	if !registrationEnabled && !globalEnabled {
+		return nil
+	}
+
+	if s.settingService.GetTurnstileSecretKey(ctx) == "" {
+		logger.LegacyPrintf("service.auth", "%s", "[Auth] Registration Turnstile enabled but secret key not configured")
+		return ErrTurnstileNotConfigured
+	}
+	if s.turnstileService == nil {
+		logger.LegacyPrintf("service.auth", "%s", "[Auth] Registration Turnstile enabled but service not configured")
+		return ErrTurnstileNotConfigured
+	}
+
+	return s.turnstileService.VerifyTokenRequired(ctx, token, remoteIP)
 }
 
 // VerifyTurnstile 验证Turnstile token
@@ -498,6 +528,11 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 			// OAuth 首次登录视为注册（fail-close：settingService 未配置时不允许注册）
 			if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
 				return "", nil, ErrRegDisabled
+			}
+			if !isReservedEmail(email) {
+				if err := s.validateRegistrationEmailPolicy(ctx, email); err != nil {
+					return "", nil, err
+				}
 			}
 
 			randomPassword, err := randomHexString(32)
@@ -627,6 +662,13 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 			// OAuth 首次登录视为注册
 			if s.settingService == nil || (!s.settingService.IsRegistrationEnabled(ctx) && !s.canBypassRegistrationDisabledForOAuth(ctx, signupSource)) {
 				return nil, nil, ErrRegDisabled
+			}
+			// 第三方登录只有拿到真实邮箱时才应用注册邮箱策略；保留域邮箱是
+			// LinuxDo/OIDC/微信/钉钉缺少邮箱时生成的内部标识，不能被白名单误拦截。
+			if !isReservedEmail(email) {
+				if err := s.validateRegistrationEmailPolicy(ctx, email); err != nil {
+					return nil, nil, err
+				}
 			}
 
 			// 检查是否需要邀请码
@@ -1104,6 +1146,10 @@ func inferLegacySignupSource(email string) string {
 func (s *AuthService) validateRegistrationEmailPolicy(ctx context.Context, email string) error {
 	if s.settingService == nil {
 		return nil
+	}
+	blacklist := s.settingService.GetRegistrationEmailSuffixBlacklist(ctx)
+	if IsRegistrationEmailSuffixBlocked(email, blacklist) {
+		return ErrEmailSuffixBlocked
 	}
 	whitelist := s.settingService.GetRegistrationEmailSuffixWhitelist(ctx)
 	if !IsRegistrationEmailSuffixAllowed(email, whitelist) {

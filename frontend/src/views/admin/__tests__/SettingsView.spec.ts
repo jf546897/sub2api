@@ -344,6 +344,7 @@ const baseSettingsResponse = {
   registration_enabled: true,
   email_verify_enabled: false,
   registration_email_suffix_whitelist: [],
+  registration_email_suffix_blacklist: [],
   promo_code_enabled: true,
   invitation_code_enabled: false,
   password_reset_enabled: false,
@@ -374,6 +375,7 @@ const baseSettingsResponse = {
   smtp_from_name: "",
   smtp_use_tls: true,
   turnstile_enabled: false,
+  registration_turnstile_enabled: false,
   turnstile_site_key: "",
   turnstile_secret_key_configured: false,
   api_key_acl_trust_forwarded_ip: true,
@@ -1401,6 +1403,39 @@ describe("admin SettingsView wechat connect controls", () => {
       expect.objectContaining({
         oidc_connect_use_pkce: false,
         oidc_connect_validate_id_token: false,
+      }),
+    );
+  });
+
+  it("保存时原样保留注册邮箱黑名单和仅注册 Turnstile 开关", async () => {
+    const blacklist = ["@blocked.example", "*.disposable.example"];
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      registration_email_suffix_blacklist: blacklist,
+      registration_turnstile_enabled: true,
+      turnstile_site_key: "site-key",
+      turnstile_secret_key_configured: true,
+    });
+
+    const wrapper = mountView();
+    await flushPromises();
+    await openSecurityTab(wrapper);
+
+    expect(
+      (wrapper.get('[data-testid="registration-turnstile-enabled"]')
+        .element as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(wrapper.find('[data-testid="turnstile-key-settings"]').exists()).toBe(
+      true,
+    );
+
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        registration_email_suffix_blacklist: blacklist,
+        registration_turnstile_enabled: true,
       }),
     );
   });
