@@ -86,3 +86,24 @@ func TestEmailOAuthAuto_SnapshotsPlatformQuotaDefaults(t *testing.T) {
 	require.NotNil(t, geminiRecord.MonthlyLimitUSD)
 	require.InDelta(t, 100.0, *geminiRecord.MonthlyLimitUSD, 0.0001)
 }
+
+func TestEmailOAuthAuto_CreateUserRejectsBlacklistedEmail(t *testing.T) {
+	svc := newEmailOAuthAutoAuthService(
+		&userRepoStub{},
+		map[string]string{
+			SettingKeyRegistrationEnabled:              "true",
+			SettingKeyRegistrationEmailSuffixBlacklist: `["@blocked.example"]`,
+		},
+		&userPlatformQuotaRepoStub{},
+	)
+
+	_, err := svc.createEmailOAuthUser(
+		context.Background(),
+		"new@blocked.example",
+		"new-user",
+		"github",
+		"",
+		"",
+	)
+	require.ErrorIs(t, err, ErrEmailSuffixBlocked)
+}

@@ -26,6 +26,7 @@ type UpdateSettingsRequest struct {
 	RegistrationEnabled              bool                         `json:"registration_enabled"`
 	EmailVerifyEnabled               bool                         `json:"email_verify_enabled"`
 	RegistrationEmailSuffixWhitelist []string                     `json:"registration_email_suffix_whitelist"`
+	RegistrationEmailSuffixBlacklist *[]string                    `json:"registration_email_suffix_blacklist"`
 	PromoCodeEnabled                 bool                         `json:"promo_code_enabled"`
 	PasswordResetEnabled             bool                         `json:"password_reset_enabled"`
 	FrontendURL                      string                       `json:"frontend_url"`
@@ -50,9 +51,10 @@ type UpdateSettingsRequest struct {
 	SMTPUseTLS   bool   `json:"smtp_use_tls"`
 
 	// Cloudflare Turnstile 设置
-	TurnstileEnabled   bool   `json:"turnstile_enabled"`
-	TurnstileSiteKey   string `json:"turnstile_site_key"`
-	TurnstileSecretKey string `json:"turnstile_secret_key"`
+	TurnstileEnabled             bool   `json:"turnstile_enabled"`
+	RegistrationTurnstileEnabled *bool  `json:"registration_turnstile_enabled"`
+	TurnstileSiteKey             string `json:"turnstile_site_key"`
+	TurnstileSecretKey           string `json:"turnstile_secret_key"`
 
 	// 腾讯天御验证码设置
 	TencentCaptchaEnabled        bool   `json:"tencent_captcha_enabled"`
@@ -512,6 +514,14 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	if req.ForwardedClientIPHeaders != nil {
 		forwardedClientIPHeaders = append([]string(nil), (*req.ForwardedClientIPHeaders)...)
 	}
+	registrationEmailSuffixBlacklist := append([]string(nil), previousSettings.RegistrationEmailSuffixBlacklist...)
+	if req.RegistrationEmailSuffixBlacklist != nil {
+		registrationEmailSuffixBlacklist = append([]string(nil), (*req.RegistrationEmailSuffixBlacklist)...)
+	}
+	registrationTurnstileEnabled := previousSettings.RegistrationTurnstileEnabled
+	if req.RegistrationTurnstileEnabled != nil {
+		registrationTurnstileEnabled = *req.RegistrationTurnstileEnabled
+	}
 
 	// 开启敏感操作 step-up 门控属自锁风险操作：仅允许本人已启用 TOTP 的管理员会话开启，
 	// 否则开启后操作者立即被挡在所有敏感操作之外。仅在 false→true 的开启瞬间校验，
@@ -646,7 +656,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	}
 
 	// Turnstile 参数验证
-	if req.TurnstileEnabled {
+	if req.TurnstileEnabled || registrationTurnstileEnabled {
 		// 检查必填字段
 		if req.TurnstileSiteKey == "" {
 			response.BadRequest(c, "Turnstile Site Key is required when enabled")
@@ -1473,6 +1483,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		RegistrationEnabled:              req.RegistrationEnabled,
 		EmailVerifyEnabled:               req.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist: req.RegistrationEmailSuffixWhitelist,
+		RegistrationEmailSuffixBlacklist: registrationEmailSuffixBlacklist,
 		PromoCodeEnabled:                 req.PromoCodeEnabled,
 		PasswordResetEnabled:             req.PasswordResetEnabled,
 		FrontendURL:                      req.FrontendURL,
@@ -1494,6 +1505,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SMTPFromName:                     req.SMTPFromName,
 		SMTPUseTLS:                       req.SMTPUseTLS,
 		TurnstileEnabled:                 req.TurnstileEnabled,
+		RegistrationTurnstileEnabled:     registrationTurnstileEnabled,
 		TurnstileSiteKey:                 req.TurnstileSiteKey,
 		TurnstileSecretKey:               req.TurnstileSecretKey,
 		TencentCaptchaEnabled:            req.TencentCaptchaEnabled,
@@ -2052,6 +2064,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		RegistrationEnabled:                                    updatedSettings.RegistrationEnabled,
 		EmailVerifyEnabled:                                     updatedSettings.EmailVerifyEnabled,
 		RegistrationEmailSuffixWhitelist:                       updatedSettings.RegistrationEmailSuffixWhitelist,
+		RegistrationEmailSuffixBlacklist:                       updatedSettings.RegistrationEmailSuffixBlacklist,
 		PromoCodeEnabled:                                       updatedSettings.PromoCodeEnabled,
 		PasswordResetEnabled:                                   updatedSettings.PasswordResetEnabled,
 		FrontendURL:                                            updatedSettings.FrontendURL,
@@ -2077,6 +2090,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SMTPFromName:                                           updatedSettings.SMTPFromName,
 		SMTPUseTLS:                                             updatedSettings.SMTPUseTLS,
 		TurnstileEnabled:                                       updatedSettings.TurnstileEnabled,
+		RegistrationTurnstileEnabled:                           updatedSettings.RegistrationTurnstileEnabled,
 		TurnstileSiteKey:                                       updatedSettings.TurnstileSiteKey,
 		TurnstileSecretKeyConfigured:                           updatedSettings.TurnstileSecretKeyConfigured,
 		TencentCaptchaEnabled:                                  updatedSettings.TencentCaptchaEnabled,

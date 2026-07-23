@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"net/mail"
 	"regexp"
 	"strings"
 )
@@ -28,7 +29,9 @@ func IsRegistrationEmailSuffixAllowed(email string, whitelist []string) bool {
 	}
 	_, domain, ok := splitEmailForPolicy(email)
 	if !ok {
-		return false
+		// 黑名单开启时解析异常必须 fail-close，避免 display-name、quoted-local
+		// 等合法 mail.Address 表示法绕过域名匹配。
+		return true
 	}
 	suffix := "@" + domain
 	for _, allowed := range whitelist {
@@ -43,14 +46,52 @@ func IsRegistrationEmailSuffixAllowed(email string, whitelist []string) bool {
 	return false
 }
 
+// IsRegistrationEmailSuffixBlocked checks whether an email is blocked by suffix blacklist.
+// Empty blacklist means block none.
+func IsRegistrationEmailSuffixBlocked(email string, blacklist []string) bool {
+	if len(blacklist) == 0 {
+		return false
+	}
+	_, domain, ok := splitEmailForPolicy(email)
+	if !ok {
+		return false
+	}
+	suffix := "@" + domain
+	for _, blocked := range blacklist {
+		blocked = strings.ToLower(strings.TrimSpace(blocked))
+		if strings.HasPrefix(blocked, "@") && suffix == blocked {
+			return true
+		}
+		if strings.HasPrefix(blocked, "*.") && registrationEmailDomainMatchesWildcard(domain, blocked) {
+			return true
+		}
+	}
+	return false
+}
+
 // NormalizeRegistrationEmailSuffixWhitelist normalizes and validates suffix whitelist items.
 func NormalizeRegistrationEmailSuffixWhitelist(raw []string) ([]string, error) {
-	return normalizeRegistrationEmailSuffixWhitelist(raw, true)
+	return normalizeRegistrationEmailSuffixList(raw, true)
+}
+
+// NormalizeRegistrationEmailSuffixBlacklist normalizes and validates suffix blacklist items.
+func NormalizeRegistrationEmailSuffixBlacklist(raw []string) ([]string, error) {
+	return normalizeRegistrationEmailSuffixList(raw, true)
 }
 
 // ParseRegistrationEmailSuffixWhitelist parses persisted JSON into normalized suffixes.
 // Invalid entries are ignored to keep old misconfigurations from breaking runtime reads.
 func ParseRegistrationEmailSuffixWhitelist(raw string) []string {
+	return parseRegistrationEmailSuffixList(raw)
+}
+
+// ParseRegistrationEmailSuffixBlacklist parses persisted JSON into normalized suffixes.
+// Invalid entries are ignored to keep old misconfigurations from breaking runtime reads.
+func ParseRegistrationEmailSuffixBlacklist(raw string) []string {
+	return parseRegistrationEmailSuffixList(raw)
+}
+
+func parseRegistrationEmailSuffixList(raw string) []string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return []string{}
@@ -59,14 +100,14 @@ func ParseRegistrationEmailSuffixWhitelist(raw string) []string {
 	if err := json.Unmarshal([]byte(raw), &items); err != nil {
 		return []string{}
 	}
-	normalized, _ := normalizeRegistrationEmailSuffixWhitelist(items, false)
+	normalized, _ := normalizeRegistrationEmailSuffixList(items, false)
 	if len(normalized) == 0 {
 		return []string{}
 	}
 	return normalized
 }
 
-func normalizeRegistrationEmailSuffixWhitelist(raw []string, strict bool) ([]string, error) {
+func normalizeRegistrationEmailSuffixList(raw []string, strict bool) ([]string, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
@@ -141,9 +182,18 @@ func registrationEmailDomainMatchesWildcard(domain string, allowed string) bool 
 }
 
 func splitEmailForPolicy(raw string) (local string, domain string, ok bool) {
-	email := strings.ToLower(strings.TrimSpace(raw))
-	local, domain, found := strings.Cut(email, "@")
-	if !found || local == "" || domain == "" || strings.Contains(domain, "@") {
+	address, err := mail.ParseAddress(strings.TrimSpace(raw))
+	if err != nil {
+		return "", "", false
+	}
+	email := strings.ToLower(strings.TrimSpace(address.Address))
+	separator := strings.LastIndexByte(email, '@')
+	if separator <= 0 || separator == len(email)-1 {
+		return "", "", false
+	}
+	local = email[:separator]
+	domain = email[separator+1:]
+	if !isValidRegistrationEmailDomain(domain) {
 		return "", "", false
 	}
 	return local, domain, true

@@ -357,7 +357,9 @@ onMounted(async () => {
   // Load public settings
   try {
     const settings = await getPublicSettings()
-    turnstileEnabled.value = settings.turnstile_enabled
+    turnstileEnabled.value = isPendingOAuthFlow()
+      ? settings.turnstile_enabled
+      : settings.turnstile_enabled || settings.registration_turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
     tencentCaptchaAppId.value = settings.tencent_captcha_app_id || ''

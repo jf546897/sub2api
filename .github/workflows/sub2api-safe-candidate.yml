@@ -1,0 +1,230 @@
+name: SUB2API 安全候选构建
+
+on:
+  push:
+    branches:
+      - codex/v0.1.164-minmods-20260724
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sub2api-safe-candidate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify_build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      asset: ${{ steps.meta.outputs.asset }}
+      image: ${{ steps.meta.outputs.image }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      short: ${{ steps.meta.outputs.short }}
+
+    steps:
+      - name: 检出候选源码
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+
+      - name: 配置 Go 1.26.5
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          check-latest: false
+          cache: true
+          cache-dependency-path: backend/go.sum
+
+      - name: 校验改动 Go 文件格式
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' -t files < <(find backend -type f -name '*.go' -print0)
+          test ${#files[@]} -gt 0
+          bad="$(gofmt -l "${files[@]}")"
+          test -z "$bad" || { printf '以下 Go 文件未通过 gofmt：\n%s\n' "$bad" >&2; exit 1; }
+
+      - name: 后端单元测试
+        working-directory: backend
+        env:
+          GOMAXPROCS: "2"
+        run: go test -p=2 -tags=unit ./...
+
+      - name: 后端集成测试
+        working-directory: backend
+        env:
+          GOMAXPROCS: "2"
+        run: go test -p=2 -tags=integration ./...
+
+      - name: 后端静态检查
+        uses: golangci/golangci-lint-action@db9de0fc1a667e1a49d2291a1a042dff081d78f6 # v9
+        with:
+          version: v2.9
+          args: --timeout=30m
+          working-directory: backend
+
+      - name: 配置 pnpm
+        uses: pnpm/action-setup@b0f76dfb45f55f8421693e4803ac7bb65143bd34 # v6
+        with:
+          version: 9.15.9
+
+      - name: 配置 Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: 安装前端依赖
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: 前端 lint、类型与关键回归
+        run: make test-frontend
+
+      - name: 前端本次改动专项测试
+        working-directory: frontend
+        run: >-
+          pnpm exec vitest run
+          src/components/auth/__tests__/WechatOAuthSection.spec.ts
+          src/components/user/profile/__tests__/ProfileIdentityBindingsSection.spec.ts
+          src/stores/__tests__/app.spec.ts
+          src/views/admin/__tests__/SettingsView.spec.ts
+          src/views/auth/__tests__/EmailVerifyView.spec.ts
+
+      - name: 配置受控 BuildKit
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 2
+
+      - name: 生成不可变构建元数据
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          short="${GITHUB_SHA:0:12}"
+          stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          date_value="$(git show -s --format=%cI "$GITHUB_SHA")"
+          image="sub2api:0.1.164-minmods-${short}"
+          asset="sub2api-0.1.164-minmods-${short}-${stamp}.tar.gz"
+          release_tag="build-v0.1.164-minmods-${short}"
+          {
+            echo "short=$short"
+            echo "stamp=$stamp"
+            echo "date_value=$date_value"
+            echo "image=$image"
+            echo "asset=$asset"
+            echo "release_tag=$release_tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 构建 linux/amd64 候选镜像
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --load \
+            --platform linux/amd64 \
+            --build-arg NODE_IMAGE=node:24-alpine@sha256:a0b9bf06e4e6193cf7a0f58816cc935ff8c2a908f81e6f1a95432d679c54fbfd \
+            --build-arg GOLANG_IMAGE=golang:1.26.5-alpine@sha256:0178a641fbb4858c5f1b48e34bdaabe0350a330a1b1149aabd498d0699ff5fb2 \
+            --build-arg POSTGRES_IMAGE=postgres:18-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15 \
+            --build-arg ALPINE_IMAGE=alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d \
+            --build-arg VERSION=0.1.164 \
+            --build-arg COMMIT="$GITHUB_SHA" \
+            --build-arg DATE="${{ steps.meta.outputs.date_value }}" \
+            --build-arg GOPROXY=https://goproxy.cn,direct \
+            --build-arg GOSUMDB=sum.golang.google.cn \
+            --tag "${{ steps.meta.outputs.image }}" \
+            --file Dockerfile \
+            .
+
+      - name: 受限校验镜像版本
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 30s docker run --rm --network none \
+            --memory=256m --memory-swap=256m --cpus=0.5 --pids-limit=64 \
+            --entrypoint /app/sub2api "${{ steps.meta.outputs.image }}" --version \
+            2>&1 | tee image-version.txt
+          grep -F 'Sub2API 0.1.164' image-version.txt
+          grep -F "$GITHUB_SHA" image-version.txt
+
+      - name: 导出镜像并生成 SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker save "${{ steps.meta.outputs.image }}" | gzip -1 -n > "${{ steps.meta.outputs.asset }}"
+          test -s "${{ steps.meta.outputs.asset }}"
+          sha256sum "${{ steps.meta.outputs.asset }}" | tee "${{ steps.meta.outputs.asset }}.sha256"
+
+      - name: 暂存候选资产
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: sub2api-safe-candidate-${{ steps.meta.outputs.short }}
+          path: |
+            ${{ steps.meta.outputs.asset }}
+            ${{ steps.meta.outputs.asset }}.sha256
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+      - name: 写入验证摘要
+        shell: bash
+        run: |
+          {
+            echo '### SUB2API 安全候选已通过验证'
+            echo '- Version: 0.1.164'
+            echo "- Commit: $GITHUB_SHA"
+            echo '- Image: `${{ steps.meta.outputs.image }}`'
+            echo '- Asset: `${{ steps.meta.outputs.asset }}`'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: verify_build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: 下载已验证候选资产
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: sub2api-safe-candidate-${{ needs.verify_build.outputs.short }}
+          path: candidate
+
+      - name: 复核候选资产 SHA256
+        working-directory: candidate
+        shell: bash
+        run: sha256sum -c '${{ needs.verify_build.outputs.asset }}.sha256'
+
+      - name: 发布可审计候选资产
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "${{ needs.verify_build.outputs.release_tag }}" \
+            "candidate/${{ needs.verify_build.outputs.asset }}" \
+            "candidate/${{ needs.verify_build.outputs.asset }}.sha256" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "SUB2API 0.1.164 minmods 安全候选 ${{ needs.verify_build.outputs.short }}" \
+            --notes "非生产 runner 完成后端单元/集成测试、前端 lint/typecheck/关键测试、Docker 构建与受限版本校验。仅供 43.165.168.185 本次受控升级。"
+
+      - name: 写入发布摘要
+        shell: bash
+        run: |
+          {
+            echo '### SUB2API 安全候选已发布'
+            echo '- Version: 0.1.164'
+            echo "- Commit: $GITHUB_SHA"
+            echo '- Image: `${{ needs.verify_build.outputs.image }}`'
+            echo '- Asset: `${{ needs.verify_build.outputs.asset }}`'
+            echo '- Release tag: `${{ needs.verify_build.outputs.release_tag }}`'
+          } >> "$GITHUB_STEP_SUMMARY"

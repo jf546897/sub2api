@@ -23,6 +23,12 @@ func TestNormalizeRegistrationEmailSuffixWhitelist_Invalid(t *testing.T) {
 	}
 }
 
+func TestNormalizeRegistrationEmailSuffixBlacklist(t *testing.T) {
+	got, err := NormalizeRegistrationEmailSuffixBlacklist([]string{"BLOCKED.COM", " @BLOCKED.COM ", "*.SPAM.EXAMPLE"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"@blocked.com", "*.spam.example"}, got)
+}
+
 func TestParseRegistrationEmailSuffixWhitelist(t *testing.T) {
 	got := ParseRegistrationEmailSuffixWhitelist(`["example.com","@foo.bar","*.EDU.CN","@invalid_domain","*.foo"]`)
 	require.Equal(t, []string{"@example.com", "@foo.bar", "*.edu.cn"}, got)
@@ -41,4 +47,30 @@ func TestIsRegistrationEmailSuffixAllowed(t *testing.T) {
 	require.True(t, IsRegistrationEmailSuffixAllowed("user@b.cn", []string{"@a.com", "*.b.cn"}))
 	require.False(t, IsRegistrationEmailSuffixAllowed("user@c.cn", []string{"@a.com", "*.b.cn"}))
 	require.True(t, IsRegistrationEmailSuffixAllowed("user@any.com", []string{}))
+}
+
+func TestIsRegistrationEmailSuffixBlocked(t *testing.T) {
+	tests := []struct {
+		name      string
+		email     string
+		blacklist []string
+		want      bool
+	}{
+		{name: "精确匹配", email: "user@blocked.com", blacklist: []string{"@blocked.com"}, want: true},
+		{name: "精确匹配忽略大小写", email: "User@BLOCKED.COM", blacklist: []string{" @blocked.com "}, want: true},
+		{name: "精确规则不匹配子域", email: "user@sub.blocked.com", blacklist: []string{"@blocked.com"}, want: false},
+		{name: "通配规则匹配根域", email: "user@spam.example", blacklist: []string{"*.spam.example"}, want: true},
+		{name: "通配规则匹配子域", email: "user@mail.spam.example", blacklist: []string{"*.spam.example"}, want: true},
+		{name: "通配规则不匹配相似后缀", email: "user@notspam.example", blacklist: []string{"*.spam.example"}, want: false},
+		{name: "显示名称格式仍匹配", email: "User Name <user@blocked.com>", blacklist: []string{"@blocked.com"}, want: true},
+		{name: "带艾特的 quoted local 仍匹配", email: `"user@alias"@blocked.com`, blacklist: []string{"@blocked.com"}, want: true},
+		{name: "解析异常时 fail-close", email: "not-an-email", blacklist: []string{"@blocked.com"}, want: true},
+		{name: "空黑名单不拦截", email: "user@blocked.com", blacklist: nil, want: false},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.want, IsRegistrationEmailSuffixBlocked(test.email, test.blacklist))
+		})
+	}
 }
