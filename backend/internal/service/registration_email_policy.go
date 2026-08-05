@@ -3,7 +3,6 @@ package service
 import (
 	"encoding/json"
 	"fmt"
-	"net/mail"
 	"regexp"
 	"strings"
 )
@@ -182,18 +181,9 @@ func registrationEmailDomainMatchesWildcard(domain string, allowed string) bool 
 }
 
 func splitEmailForPolicy(raw string) (local string, domain string, ok bool) {
-	address, err := mail.ParseAddress(strings.TrimSpace(raw))
-	if err != nil {
-		return "", "", false
-	}
-	email := strings.ToLower(strings.TrimSpace(address.Address))
-	separator := strings.LastIndexByte(email, '@')
-	if separator <= 0 || separator == len(email)-1 {
-		return "", "", false
-	}
-	local = email[:separator]
-	domain = email[separator+1:]
-	if !isValidRegistrationEmailDomain(domain) {
+	email := strings.ToLower(strings.TrimSpace(raw))
+	local, domain, found := strings.Cut(email, "@")
+	if !found || local == "" || domain == "" || strings.Contains(domain, "@") {
 		return "", "", false
 	}
 	return local, domain, true
