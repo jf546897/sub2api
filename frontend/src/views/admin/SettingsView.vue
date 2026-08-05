@@ -10772,10 +10772,11 @@ async function saveSettings() {
     const payload: UpdateSettingsRequest = {
       registration_enabled: form.registration_enabled,
       email_verify_enabled: form.email_verify_enabled,
-      registration_email_suffix_whitelist:
-        registrationEmailSuffixWhitelistTags.value.map((suffix) =>
-          suffix.startsWith("*.") ? suffix : `@${suffix}`,
-        ),
+        registration_email_suffix_whitelist:
+          registrationEmailSuffixWhitelistTags.value.map((suffix) =>
+            suffix.startsWith("*.") ? suffix : `@${suffix}`,
+          ),
+        registration_email_suffix_blacklist: form.registration_email_suffix_blacklist,
       promo_code_enabled: form.promo_code_enabled,
       invitation_code_enabled: form.invitation_code_enabled,
       password_reset_enabled: form.password_reset_enabled,
