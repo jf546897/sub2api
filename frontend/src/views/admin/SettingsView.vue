@@ -2056,6 +2056,7 @@
                 <!-- Cloudflare Turnstile fields -->
                 <div
                   v-if="captchaProviderSelection === 'turnstile'"
+                  data-testid="turnstile-key-settings"
                   class="grid grid-cols-1 gap-6"
                 >
                   <div class="flex items-center justify-between">
