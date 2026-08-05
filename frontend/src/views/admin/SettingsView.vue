@@ -2058,6 +2058,20 @@
                   v-if="captchaProviderSelection === 'turnstile'"
                   class="grid grid-cols-1 gap-6"
                 >
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <label class="font-medium text-gray-900 dark:text-white">{{
+                        t("admin.settings.captcha.enableRegistrationTurnstile")
+                      }}</label>
+                      <p class="text-sm text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.captcha.enableRegistrationTurnstileHint") }}
+                      </p>
+                    </div>
+                    <Toggle
+                      v-model="form.registration_turnstile_enabled"
+                      data-testid="registration-turnstile-enabled"
+                    />
+                  </div>
                   <div>
                     <label
                       class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
@@ -9253,6 +9267,7 @@ const form = reactive<SettingsForm>({
   smtp_use_tls: true,
   // Cloudflare Turnstile
   turnstile_enabled: false,
+  registration_turnstile_enabled: false,
   turnstile_site_key: "",
   turnstile_secret_key: "",
   turnstile_secret_key_configured: false,
@@ -9444,11 +9459,15 @@ function applyCaptchaSelection(provider: CaptchaProviderSelection | null): void 
   form.turnstile_enabled = provider === "turnstile";
   form.tencent_captcha_enabled = provider === "tencent";
   form.aliyun_captcha_enabled = provider === "aliyun";
+  if (provider !== "turnstile") {
+    form.registration_turnstile_enabled = false;
+  }
 }
 
 const captchaMasterEnabled = computed({
   get: () =>
     form.turnstile_enabled ||
+    form.registration_turnstile_enabled ||
     form.tencent_captcha_enabled ||
     form.aliyun_captcha_enabled,
   set: (enabled: boolean) =>
@@ -9465,7 +9484,7 @@ function syncCaptchaProviderSelection(): void {
     captchaProviderSelection.value = "tencent";
   } else if (form.aliyun_captcha_enabled) {
     captchaProviderSelection.value = "aliyun";
-  } else if (form.turnstile_enabled) {
+  } else if (form.turnstile_enabled || form.registration_turnstile_enabled) {
     captchaProviderSelection.value = "turnstile";
   }
 }
@@ -10807,6 +10826,7 @@ async function saveSettings() {
       smtp_from_name: form.smtp_from_name,
       smtp_use_tls: form.smtp_use_tls,
       turnstile_enabled: form.turnstile_enabled,
+      registration_turnstile_enabled: form.registration_turnstile_enabled,
       turnstile_site_key: form.turnstile_site_key,
       turnstile_secret_key: form.turnstile_secret_key || undefined,
       tencent_captcha_enabled: form.tencent_captcha_enabled,

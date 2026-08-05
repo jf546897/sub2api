@@ -3,7 +3,7 @@ name: SUB2API 安全候选构建
 on:
   push:
     branches:
-      - codex/v0.1.164-minmods-20260724
+      - codex/v0.1.171-minmods-20260805
 
 permissions:
   contents: read
@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base=cd8bb98c44303b2c8f04c0da340447c992f0cb7d
+          base=f0e7a9c7a23a7d02fb159b62fa809621eb0475a6
           git cat-file -e "${base}^{commit}"
           mapfile -d '' -t changed < <(git diff --name-only --diff-filter=ACMR -z "$base" "$GITHUB_SHA")
           files=()
@@ -114,9 +114,9 @@ jobs:
           short="${GITHUB_SHA:0:12}"
           stamp="$(date -u +%Y%m%dT%H%M%SZ)"
           date_value="$(git show -s --format=%cI "$GITHUB_SHA")"
-          image="sub2api:0.1.164-minmods-${short}"
-          asset="sub2api-0.1.164-minmods-${short}-${stamp}.tar.gz"
-          release_tag="build-v0.1.164-minmods-${short}"
+          image="sub2api:0.1.171-minmods-${short}"
+          asset="sub2api-0.1.171-minmods-${short}-${stamp}.tar.gz"
+          release_tag="build-v0.1.171-minmods-${short}"
           {
             echo "short=$short"
             echo "stamp=$stamp"
@@ -137,7 +137,7 @@ jobs:
             --build-arg GOLANG_IMAGE=golang:1.26.5-alpine@sha256:0178a641fbb4858c5f1b48e34bdaabe0350a330a1b1149aabd498d0699ff5fb2 \
             --build-arg POSTGRES_IMAGE=postgres:18-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15 \
             --build-arg ALPINE_IMAGE=alpine:3.21@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d \
-            --build-arg VERSION=0.1.164 \
+            --build-arg VERSION=0.1.171 \
             --build-arg COMMIT="$GITHUB_SHA" \
             --build-arg DATE="${{ steps.meta.outputs.date_value }}" \
             --build-arg GOPROXY=https://goproxy.cn,direct \
@@ -154,7 +154,7 @@ jobs:
             --memory=256m --memory-swap=256m --cpus=0.5 --pids-limit=64 \
             --entrypoint /app/sub2api "${{ steps.meta.outputs.image }}" --version \
             2>&1 | tee image-version.txt
-          grep -F 'Sub2API 0.1.164' image-version.txt
+          grep -F 'Sub2API 0.1.171' image-version.txt
           grep -F "$GITHUB_SHA" image-version.txt
 
       - name: 导出镜像并生成 SHA256
@@ -181,7 +181,7 @@ jobs:
         run: |
           {
             echo '### SUB2API 安全候选已通过验证'
-            echo '- Version: 0.1.164'
+            echo '- Version: 0.1.171'
             echo "- Commit: $GITHUB_SHA"
             echo '- Image: `${{ steps.meta.outputs.image }}`'
             echo '- Asset: `${{ steps.meta.outputs.asset }}`'
@@ -218,7 +218,7 @@ jobs:
             "candidate/${{ needs.verify_build.outputs.asset }}.sha256" \
             --target "$GITHUB_SHA" \
             --prerelease \
-            --title "SUB2API 0.1.164 minmods 安全候选 ${{ needs.verify_build.outputs.short }}" \
+            --title "SUB2API 0.1.171 minmods 安全候选 ${{ needs.verify_build.outputs.short }}" \
             --notes "非生产 runner 完成后端单元/集成测试、前端 lint/typecheck/关键测试、Docker 构建与受限版本校验。仅供 43.165.168.185 本次受控升级。"
 
       - name: 写入发布摘要
@@ -226,7 +226,7 @@ jobs:
         run: |
           {
             echo '### SUB2API 安全候选已发布'
-            echo '- Version: 0.1.164'
+            echo '- Version: 0.1.171'
             echo "- Commit: $GITHUB_SHA"
             echo '- Image: `${{ needs.verify_build.outputs.image }}`'
             echo '- Asset: `${{ needs.verify_build.outputs.asset }}`'

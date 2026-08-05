@@ -30,6 +30,7 @@ type SystemSettings struct {
 	RegistrationEnabled              bool                     `json:"registration_enabled"`
 	EmailVerifyEnabled               bool                     `json:"email_verify_enabled"`
 	RegistrationEmailSuffixWhitelist []string                 `json:"registration_email_suffix_whitelist"`
+	RegistrationEmailSuffixBlacklist []string                 `json:"registration_email_suffix_blacklist"`
 	PromoCodeEnabled                 bool                     `json:"promo_code_enabled"`
 	PasswordResetEnabled             bool                     `json:"password_reset_enabled"`
 	FrontendURL                      string                   `json:"frontend_url"`
@@ -57,6 +58,7 @@ type SystemSettings struct {
 	SMTPUseTLS             bool   `json:"smtp_use_tls"`
 
 	TurnstileEnabled                       bool     `json:"turnstile_enabled"`
+	RegistrationTurnstileEnabled           bool     `json:"registration_turnstile_enabled"`
 	TurnstileSiteKey                       string   `json:"turnstile_site_key"`
 	TurnstileSecretKeyConfigured           bool     `json:"turnstile_secret_key_configured"`
 	TencentCaptchaEnabled                  bool     `json:"tencent_captcha_enabled"`
@@ -351,6 +353,7 @@ type PublicSettings struct {
 	LoginAgreementRevision           string                   `json:"login_agreement_revision"`
 	LoginAgreementDocuments          []LoginAgreementDocument `json:"login_agreement_documents"`
 	TurnstileEnabled                 bool                     `json:"turnstile_enabled"`
+	RegistrationTurnstileEnabled     bool                     `json:"registration_turnstile_enabled"`
 	TurnstileSiteKey                 string                   `json:"turnstile_site_key"`
 	TencentCaptchaEnabled            bool                     `json:"tencent_captcha_enabled"`
 	TencentCaptchaAppID              string                   `json:"tencent_captcha_app_id"`

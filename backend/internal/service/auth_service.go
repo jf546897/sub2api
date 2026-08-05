@@ -399,7 +399,29 @@ func (s *AuthService) VerifyCaptchaForRegister(ctx context.Context, proof Captch
 		logger.LegacyPrintf("service.auth", "%s", "[Auth] Email verify flow detected, skip duplicate captcha check on register")
 		return nil
 	}
+	if s.settingService != nil && s.settingService.IsRegistrationTurnstileEnabled(ctx) {
+		return s.VerifyRegistrationTurnstile(ctx, proof.TurnstileToken, remoteIP)
+	}
 	return s.VerifyCaptcha(ctx, proof, remoteIP)
+}
+
+// VerifyRegistrationTurnstile verifies Turnstile when the registration-only switch is enabled.
+func (s *AuthService) VerifyRegistrationTurnstile(ctx context.Context, token, remoteIP string) error {
+	required := s.cfg != nil && s.cfg.Server.Mode == "release" && s.cfg.Turnstile.Required
+	if s.settingService == nil {
+		if required {
+			return ErrTurnstileNotConfigured
+		}
+		return nil
+	}
+	if !required && !s.settingService.IsTurnstileEnabled(ctx) && !s.settingService.IsRegistrationTurnstileEnabled(ctx) {
+		return nil
+	}
+	secret := strings.TrimSpace(s.settingService.GetTurnstileSecretKey(ctx))
+	if s.turnstileService == nil || secret == "" {
+		return ErrTurnstileNotConfigured
+	}
+	return s.turnstileService.VerifyTokenWithSecret(ctx, secret, token, remoteIP)
 }
 
 func (s *AuthService) VerifyCaptcha(ctx context.Context, proof CaptchaProof, remoteIP string) error {
